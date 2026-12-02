@@ -33,7 +33,7 @@ func NewDatabase(viper *viper.Viper, log *logrus.Logger) *gorm.DB {
 			SlowThreshold:             time.Second,
 			Colorful:                  true,
 			IgnoreRecordNotFoundError: false,
-			ParameterizedQueries:      false,
+			ParameterizedQueries:      true,
 			LogLevel:                  logger.Info,
 		}),
 	})
