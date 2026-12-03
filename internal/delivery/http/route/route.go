@@ -1,26 +1,29 @@
 package route
 
 import (
-	"github.com/paricorpdev/dashboard-pay2u-be/internal/delivery/http/controller"
 	"strings"
+
+	"github.com/paricorpdev/dashboard-pay2u-be/internal/delivery/http/controller"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/cors"
 )
 
 type RouteConfig struct {
-	App                    *fiber.App
-	AuthMiddleware         fiber.Handler
-	RBACMiddleware         fiber.Handler
-	RequestIDMiddleware    fiber.Handler
-	ResponseMiddleware     fiber.Handler
-	AuthController         *controller.AuthController
-	UserController         *controller.UserController
-	MerchantController     *controller.MerchantController
-	RBACController         *controller.RBACController
-	AnalyticController     *controller.AnalyticController
-	TransactionController  *controller.TransactionController
-	DisbursementController *controller.DisbursementController
+	App                           *fiber.App
+	AuthMiddleware                fiber.Handler
+	RBACMiddleware                fiber.Handler
+	RequestIDMiddleware           fiber.Handler
+	ResponseMiddleware            fiber.Handler
+	SuperAdminMiddleware          fiber.Handler
+	AuthController                *controller.AuthController
+	UserController                *controller.UserController
+	MerchantController            *controller.MerchantController
+	RBACController                *controller.RBACController
+	AnalyticController            *controller.AnalyticController
+	TransactionController         *controller.TransactionController
+	DisbursementController        *controller.DisbursementController
+	PaymentMethodMasterController *controller.PaymentMethodMasterController
 }
 
 func (c *RouteConfig) Setup() {
@@ -92,6 +95,13 @@ func (c *RouteConfig) SetupRoute() {
 
 		// Merchant options: authenticated only, no RBAC — used for dropdown filters
 		v1.Get("/merchants/options", c.MerchantController.GetOptions)
+
+		// Service pricing is maintained by Super Admins only.
+		serviceMasters := v1.Group("/service-masters", c.SuperAdminMiddleware)
+		serviceMasters.Get("", c.PaymentMethodMasterController.FindAll)
+		serviceMasters.Post("", c.PaymentMethodMasterController.Create)
+		serviceMasters.Put("/:code", c.PaymentMethodMasterController.Update)
+		serviceMasters.Delete("/:code", c.PaymentMethodMasterController.Delete)
 
 		// RBAC routes: require valid token and permission check (RBACMiddleware)
 		rbac := v1.Group("", c.RBACMiddleware)

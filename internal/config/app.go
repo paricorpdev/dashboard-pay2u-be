@@ -34,6 +34,7 @@ func Bootstrap(config *BootstrapConfig) {
 	userRepository := repository.NewUserRepository(config.Log)
 	permissionRepository := repository.NewPermissionRepository(config.Log)
 	merchantRepository := repository.NewMerchantRepository(config.Log)
+	paymentMethodMasterRepository := repository.NewPaymentMethodMasterRepository()
 	roleRepository := repository.NewRoleRepository(config.Log)
 	transactionRepository := repository.NewTransactionRepository(config.Log)
 
@@ -42,6 +43,7 @@ func Bootstrap(config *BootstrapConfig) {
 	authUseCase := usecase.NewAuthUseCase(config.DB, config.Config, config.Log, config.Validate, jwtUseCase, userRepository, redisRepository)
 	merchantService := msgateway.NewMerchantClient(config.Config.GetString("ms_gateway.base_url"))
 	merchantUseCase := usecase.NewMerchantUseCase(config.DB, config.Log, config.Validate, merchantRepository, userRepository, merchantService)
+	paymentMethodMasterUseCase := usecase.NewPaymentMethodMasterUseCase(config.DB, config.Validate, paymentMethodMasterRepository)
 	disbursementUseCase := usecase.NewDisbursementUseCase(config.DB, config.Log, userRepository, merchantService)
 	userUseCase := usecase.NewUserUseCase(config.DB, config.Log, config.Validate, userRepository, roleRepository)
 	rbacUseCase := usecase.NewRBACUseCase(config.DB, config.Log, roleRepository, permissionRepository)
@@ -57,25 +59,30 @@ func Bootstrap(config *BootstrapConfig) {
 	transactionController := controller.NewTransactionController(transactionUseCase, config.Log)
 	disbursementController := controller.NewDisbursementController(disbursementUseCase, config.Log)
 
+	paymentMethodMasterController := controller.NewPaymentMethodMasterController(paymentMethodMasterUseCase)
+
 	// Middleware
 	authMiddleware := middleware.NewAuth(config.Log, config.Config, jwtUseCase, config.DB, userRepository)
 	rbacMiddleware := middleware.NewRBACMiddleware(config.DB, config.Log, permissionRepository)
+	superAdminMiddleware := middleware.RequireSuperAdmin(config.DB)
 	requestIDMiddleware := middleware.NewRequestIDMiddleware(config.Log)
 	responseMiddleware := middleware.NewResponseMiddleware()
 
 	routeConfig := route.RouteConfig{
-		App:                    config.App,
-		AuthMiddleware:         authMiddleware,
-		RBACMiddleware:         rbacMiddleware,
-		RequestIDMiddleware:    requestIDMiddleware,
-		ResponseMiddleware:     responseMiddleware,
-		AuthController:         authController,
-		UserController:         userController,
-		MerchantController:     merchantController,
-		RBACController:         rbacController,
-		AnalyticController:     analyticController,
-		TransactionController:  transactionController,
-		DisbursementController: disbursementController,
+		App:                           config.App,
+		AuthMiddleware:                authMiddleware,
+		RBACMiddleware:                rbacMiddleware,
+		SuperAdminMiddleware:          superAdminMiddleware,
+		RequestIDMiddleware:           requestIDMiddleware,
+		ResponseMiddleware:            responseMiddleware,
+		AuthController:                authController,
+		UserController:                userController,
+		MerchantController:            merchantController,
+		RBACController:                rbacController,
+		AnalyticController:            analyticController,
+		TransactionController:         transactionController,
+		DisbursementController:        disbursementController,
+		PaymentMethodMasterController: paymentMethodMasterController,
 	}
 	routeConfig.Setup()
 }
