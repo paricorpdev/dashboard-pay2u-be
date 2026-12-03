@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/paricorpdev/dashboard-pay2u-be/internal/delivery/http/controller"
+	"github.com/paricorpdev/dashboard-pay2u-be/internal/delivery/http/middleware"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/cors"

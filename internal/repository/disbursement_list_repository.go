@@ -64,13 +64,3 @@ func (r *DisbursementListRepository) FindMethods(db *gorm.DB, adminID *uuid.UUID
 	err := query.Order("channel_code ASC").Pluck("channel_code", &methods).Error
 	return methods, err
 }
-
-func filterDisbursementsByAdmin(query *gorm.DB, adminID *uuid.UUID) *gorm.DB {
-	if adminID == nil {
-		return query
-	}
-	return query.Where(`EXISTS (
-		SELECT 1 FROM merchants m
-		WHERE m.id = disbursements.merchant_id AND m.admin_id = ?
-	)`, *adminID)
-}
