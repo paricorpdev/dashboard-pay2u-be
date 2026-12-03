@@ -37,6 +37,7 @@ func Bootstrap(config *BootstrapConfig) {
 	paymentMethodMasterRepository := repository.NewPaymentMethodMasterRepository()
 	roleRepository := repository.NewRoleRepository(config.Log)
 	transactionRepository := repository.NewTransactionRepository(config.Log)
+	disbursementListRepository := repository.NewDisbursementListRepository()
 
 	// Use Case
 	jwtUseCase := usecase.NewJwtUseCase(config.Config, config.Log, config.Validate, redisRepository)
@@ -44,7 +45,14 @@ func Bootstrap(config *BootstrapConfig) {
 	merchantService := msgateway.NewMerchantClient(config.Config.GetString("ms_gateway.base_url"))
 	merchantUseCase := usecase.NewMerchantUseCase(config.DB, config.Log, config.Validate, merchantRepository, userRepository, merchantService)
 	paymentMethodMasterUseCase := usecase.NewPaymentMethodMasterUseCase(config.DB, config.Validate, paymentMethodMasterRepository)
-	disbursementUseCase := usecase.NewDisbursementUseCase(config.DB, config.Log, userRepository, merchantService)
+	disbursementUseCase := usecase.NewDisbursementUseCase(
+		config.DB,
+		config.Log,
+		userRepository,
+		merchantService,
+		disbursementListRepository,
+		config.Config.GetString("app.timezone"),
+	)
 	userUseCase := usecase.NewUserUseCase(config.DB, config.Log, config.Validate, userRepository, roleRepository)
 	rbacUseCase := usecase.NewRBACUseCase(config.DB, config.Log, roleRepository, permissionRepository)
 	analyticUseCase := usecase.NewAnalyticUseCase(config.DB, config.Log, transactionRepository, config.Config.GetString("app.timezone"))

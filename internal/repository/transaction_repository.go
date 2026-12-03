@@ -91,12 +91,29 @@ func (r *TransactionRepository) FindByID(db *gorm.DB, trx *entity.Transaction, i
 	return query.First(trx).Error
 }
 
+func (r *TransactionRepository) FindPaymentMethods(db *gorm.DB) ([]string, error) {
+	methods := make([]string, 0)
+	query := db.Model(&entity.PaymentMethodMaster{}).Distinct("code").Where("code <> ''")
+	err := query.Order("code ASC").Pluck("code", &methods).Error
+	return methods, err
+}
+
 func (r *TransactionRepository) FindAllWithFilter(db *gorm.DB, req *payload.QueryTransactionRequest, transactions *[]entity.Transaction, adminID *uuid.UUID) (*payload.PageMetadata, error) {
 	query := db.Model(&entity.Transaction{})
 	query = filterTransactionsByAdmin(query, adminID)
 
 	if req.Name != "" {
 		query = query.Where("LOWER(customer_name) LIKE ?", "%"+strings.ToLower(req.Name)+"%")
+	}
+	if req.Search != "" {
+		pattern := "%" + strings.ToLower(strings.TrimSpace(req.Search)) + "%"
+		query = query.Where(`
+			LOWER(COALESCE(customer_name, '')) LIKE ? OR
+			LOWER(COALESCE(merchant_reff, '')) LIKE ? OR
+			LOWER(COALESCE(request_id, '')) LIKE ? OR
+			LOWER(COALESCE(bill_title, '')) LIKE ? OR
+			COALESCE(customer_phone, '') LIKE ?
+		`, pattern, pattern, pattern, pattern, pattern)
 	}
 	if req.Phone != "" {
 		query = query.Where("customer_phone LIKE ?", "%"+req.Phone+"%")
@@ -132,7 +149,7 @@ func (r *TransactionRepository) FindAllWithFilter(db *gorm.DB, req *payload.Quer
 		query = query.Where("created_at >= ?", req.StartDate)
 	}
 	if req.EndDate != "" {
-		query = query.Where("created_at <= ?", req.EndDate+" 23:59:59")
+		query = query.Where("created_at < ?", req.EndDate)
 	}
 
 	page := req.Page

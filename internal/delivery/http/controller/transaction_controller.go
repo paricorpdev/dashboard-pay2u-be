@@ -50,6 +50,19 @@ func (c *TransactionController) FindAll(ctx *fiber.Ctx) error {
 	return nil
 }
 
+func (c *TransactionController) FindPaymentMethods(ctx *fiber.Ctx) error {
+	methods, err := c.UseCase.FindPaymentMethods(ctx)
+	if err != nil {
+		return err
+	}
+	ctx.Locals(constants.Response, payload.ResponseInterface{
+		Status:       constants.ResponseNameSuccess,
+		ResponseData: methods,
+	})
+	ctx.Status(fiber.StatusOK)
+	return nil
+}
+
 // FindByID handles retrieving transaction details by UUID.
 func (c *TransactionController) FindByID(ctx *fiber.Ctx) error {
 	id, err := uuid.Parse(ctx.Params("id"))

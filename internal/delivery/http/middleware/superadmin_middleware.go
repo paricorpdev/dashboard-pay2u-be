@@ -30,6 +30,21 @@ func RequireSuperAdmin(db *gorm.DB) fiber.Handler {
 	}
 }
 
+func RequireDashboardAdminOrSuperAdmin() fiber.Handler {
+	return func(ctx *fiber.Ctx) error {
+		auth := GetUser(ctx)
+		if auth.UUID == "" {
+			return accessError(ctx, fiber.StatusUnauthorized, constants.ErrUnauthorized)
+		}
+		for _, role := range auth.Roles {
+			if role == constants.RoleAdmin || role == constants.RoleSuperAdmin {
+				return ctx.Next()
+			}
+		}
+		return accessError(ctx, fiber.StatusForbidden, constants.ErrForbiddenAccess)
+	}
+}
+
 func accessError(ctx *fiber.Ctx, status int, message string) error {
 	fiberErr := fiber.NewError(status, message)
 	ctx.Locals(constants.Response, payload.ResponseInterface{

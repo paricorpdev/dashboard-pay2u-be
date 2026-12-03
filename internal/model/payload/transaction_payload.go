@@ -3,6 +3,7 @@ package payload
 type QueryTransactionRequest struct {
 	Page          int     `query:"page"`
 	Limit         int     `query:"limit"`
+	Search        string  `query:"search"`
 	Name          string  `query:"name"`
 	Phone         string  `query:"phone"`
 	Email         string  `query:"email"`

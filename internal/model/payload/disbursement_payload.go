@@ -3,13 +3,14 @@ package payload
 import "time"
 
 type QueryDisbursementRequest struct {
-	Page       int    `query:"page"`
-	Limit      int    `query:"limit"`
-	Search     string `query:"search"`
-	Status     string `query:"status"`
-	MerchantID string `query:"merchant_id"`
-	Month      int    `query:"month"`
-	Year       int    `query:"year"`
+	Page        int    `query:"page"`
+	Limit       int    `query:"limit"`
+	Search      string `query:"search"`
+	Status      string `query:"status"`
+	ChannelCode string `query:"channel_code"`
+	MerchantID  string `query:"merchant_id"`
+	Month       int    `query:"month"`
+	Year        int    `query:"year"`
 }
 
 type DisbursementMerchantSummary struct {

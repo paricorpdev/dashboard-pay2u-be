@@ -52,6 +52,20 @@ func (u *TransactionUseCase) FindAll(ctx *fiber.Ctx, req *payload.QueryTransacti
 	}, nil
 }
 
+func (u *TransactionUseCase) FindPaymentMethods(ctx *fiber.Ctx) ([]string, error) {
+	methods, err := u.TransactionRepository.FindPaymentMethods(u.DB)
+	if err != nil {
+		logger.WithContext(ctx, u.Log).Errorf("Failed querying transaction payment methods: %+v", err)
+		ctx.Locals(constants.Response, payload.ResponseInterface{
+			Status:       constants.ResponseNameError,
+			ResponseData: exception.NewHandleError(ctx, constants.ErrInternalServerError, fiber.ErrInternalServerError),
+		})
+		ctx.Status(fiber.StatusInternalServerError)
+		return nil, fiber.ErrInternalServerError
+	}
+	return methods, nil
+}
+
 // FindByID returns detailed transaction info including merchant and webhook dispatches.
 func (u *TransactionUseCase) FindByID(ctx *fiber.Ctx, id uuid.UUID, adminID *uuid.UUID) (*payload.TransactionDetailResponse, error) {
 	var trx entity.Transaction
