@@ -208,7 +208,7 @@ func (r *TransactionRepository) GetMonthlySummary(db *gorm.DB, start time.Time, 
 			COALESCE(SUM(CASE WHEN status = 'SUCCESS' THEN 1 ELSE 0 END), 0) AS success_count,
 			COALESCE(SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END), 0) AS pending_count,
 			COALESCE(SUM(CASE WHEN status = 'EXPIRED' THEN 1 ELSE 0 END), 0) AS expired_count,
-			COALESCE(SUM(CASE WHEN status = 'SUCCESS' THEN amount_admin ELSE 0 END), 0) AS total_admin_fee
+			COALESCE(SUM(CASE WHEN status = 'SUCCESS' THEN amount_admin_provider + amount_platform_fee + amount_bundling_fee ELSE 0 END), 0) AS total_admin_fee
 		`).
 		Where("created_at >= ? AND created_at <= ?", start, end)
 	query = filterTransactionsByAdmin(query, adminID)

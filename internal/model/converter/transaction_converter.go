@@ -1,6 +1,7 @@
 package converter
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/paricorpdev/dashboard-pay2u-be/internal/entity"
@@ -29,32 +30,40 @@ func TransactionToResponse(t *entity.Transaction) *payload.TransactionResponse {
 		}
 	}
 
+	bundlingDetails := json.RawMessage("[]")
+	if t.BundlingDetails != nil && json.Valid([]byte(*t.BundlingDetails)) {
+		bundlingDetails = json.RawMessage(*t.BundlingDetails)
+	}
+
 	return &payload.TransactionResponse{
-		ID:              t.ID.String(),
-		RequestID:       t.RequestID,
-		Provider:        t.Provider,
-		ProviderToken:   t.ProviderToken,
-		MerchantReff:    t.MerchantReff,
-		PaymentMethod:   t.PaymentMethod,
-		PaymentCode:     t.PaymentCode,
-		Status:          t.Status,
-		IsPaid:          t.PaidAt != nil,
-		Amount:          t.Amount,
-		AmountAdmin:     t.AmountAdmin,
-		AmountDiscount:  t.AmountDiscount,
-		AmountTotal:     t.AmountTotal,
-		Currency:        t.Currency,
-		CustomerName:    t.CustomerName,
-		CustomerPhone:   t.CustomerPhone,
-		CustomerEmail:   t.CustomerEmail,
-		BillTitle:       t.BillTitle,
-		BillDescription: t.BillDescription,
-		PaymentReff:     t.PaymentReff,
-		ExpiredAt:       expiredAtStr,
-		PaidAt:          paidAtStr,
-		CreatedAt:       t.CreatedAt.Format(time.RFC3339),
-		UpdatedAt:       t.UpdatedAt.Format(time.RFC3339),
-		Merchant:        merchantSummary,
+		ID:                  t.ID.String(),
+		RequestID:           t.RequestID,
+		Provider:            t.Provider,
+		ProviderToken:       t.ProviderToken,
+		MerchantReff:        t.MerchantReff,
+		PaymentMethod:       t.PaymentMethod,
+		PaymentCode:         t.PaymentCode,
+		Status:              t.Status,
+		IsPaid:              t.PaidAt != nil,
+		Amount:              t.Amount,
+		AmountAdminProvider: t.AmountAdminProvider,
+		AmountPlatformFee:   t.AmountPlatformFee,
+		AmountBundlingFee:   t.AmountBundlingFee,
+		BundlingDetails:     bundlingDetails,
+		AmountDiscount:      t.AmountDiscount,
+		AmountTotal:         t.AmountTotal,
+		Currency:            t.Currency,
+		CustomerName:        t.CustomerName,
+		CustomerPhone:       t.CustomerPhone,
+		CustomerEmail:       t.CustomerEmail,
+		BillTitle:           t.BillTitle,
+		BillDescription:     t.BillDescription,
+		PaymentReff:         t.PaymentReff,
+		ExpiredAt:           expiredAtStr,
+		PaidAt:              paidAtStr,
+		CreatedAt:           t.CreatedAt.Format(time.RFC3339),
+		UpdatedAt:           t.UpdatedAt.Format(time.RFC3339),
+		Merchant:            merchantSummary,
 	}
 }
 
