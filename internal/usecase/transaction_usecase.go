@@ -1,6 +1,8 @@
 package usecase
 
 import (
+	"time"
+
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 	"github.com/paricorpdev/dashboard-pay2u-be/internal/common/constants"
@@ -50,6 +52,54 @@ func (u *TransactionUseCase) FindAll(ctx *fiber.Ctx, req *payload.QueryTransacti
 		Data:         converter.TransactionsToResponses(transactions),
 		PageMetadata: *paging,
 	}, nil
+}
+
+func (u *TransactionUseCase) GetBundlingReport(ctx *fiber.Ctx, req *payload.BundlingReportRequest, adminID *uuid.UUID) (*payload.BundlingReportResponse, error) {
+	location, err := time.LoadLocation("Asia/Jakarta")
+	if err != nil {
+		location = time.Local
+	}
+	start, startErr := time.ParseInLocation("2006-01-02", req.StartDate, location)
+	end, endErr := time.ParseInLocation("2006-01-02", req.EndDate, location)
+	if startErr != nil || endErr != nil || !start.Before(end) {
+		ctx.Locals(constants.Response, payload.ResponseInterface{
+			Status:       constants.ResponseNameError,
+			ResponseData: exception.NewHandleError(ctx, constants.ErrInvalidRequest, fiber.ErrBadRequest),
+		})
+		ctx.Status(fiber.StatusBadRequest)
+		return nil, fiber.ErrBadRequest
+	}
+
+	totals, err := u.TransactionRepository.GetBundlingTotals(u.DB, start, end, req, adminID)
+	if err == nil {
+		var trend []repository.RawBundlingTrendItem
+		trend, err = u.TransactionRepository.GetBundlingTrend(u.DB, start, end, req, adminID)
+		if err == nil {
+			response := &payload.BundlingReportResponse{
+				Totals: make([]payload.BundlingAmountTotal, 0, len(totals)),
+				Trend:  make([]payload.BundlingTrendItem, 0, len(trend)),
+			}
+			for _, total := range totals {
+				response.Totals = append(response.Totals, payload.BundlingAmountTotal{
+					Type: total.Type, Amount: total.Amount, TransactionCount: total.TransactionCount,
+				})
+			}
+			for _, item := range trend {
+				response.Trend = append(response.Trend, payload.BundlingTrendItem{
+					Period: item.Period, Type: item.Type, Amount: item.Amount,
+				})
+			}
+			return response, nil
+		}
+	}
+
+	logger.WithContext(ctx, u.Log).Errorf("Failed querying bundling report: %+v", err)
+	ctx.Locals(constants.Response, payload.ResponseInterface{
+		Status:       constants.ResponseNameError,
+		ResponseData: exception.NewHandleError(ctx, constants.ErrInternalServerError, fiber.ErrInternalServerError),
+	})
+	ctx.Status(fiber.StatusInternalServerError)
+	return nil, fiber.ErrInternalServerError
 }
 
 func (u *TransactionUseCase) FindPaymentMethods(ctx *fiber.Ctx) ([]string, error) {

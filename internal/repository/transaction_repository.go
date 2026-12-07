@@ -53,6 +53,18 @@ type RawStatusDist struct {
 	Amount int64  `gorm:"column:amount"`
 }
 
+type RawBundlingAmountTotal struct {
+	Type             string `gorm:"column:bundling_type"`
+	Amount           int64  `gorm:"column:amount"`
+	TransactionCount int64  `gorm:"column:transaction_count"`
+}
+
+type RawBundlingTrendItem struct {
+	Period string `gorm:"column:period"`
+	Type   string `gorm:"column:bundling_type"`
+	Amount int64  `gorm:"column:amount"`
+}
+
 type DisbursementSummaryResult struct {
 	TotalCount              int64
 	TotalVolume             int64
@@ -151,6 +163,18 @@ func (r *TransactionRepository) FindAllWithFilter(db *gorm.DB, req *payload.Quer
 	if req.EndDate != "" {
 		query = query.Where("created_at < ?", req.EndDate)
 	}
+	if req.HasBundling != nil {
+		bundlingDetails := `CASE
+			WHEN jsonb_typeof(COALESCE(bundling_details, '[]'::jsonb)) = 'array'
+			THEN COALESCE(bundling_details, '[]'::jsonb)
+			ELSE '[]'::jsonb
+		END`
+		if *req.HasBundling {
+			query = query.Where("jsonb_array_length(" + bundlingDetails + ") > 0")
+		} else {
+			query = query.Where("jsonb_array_length(" + bundlingDetails + ") = 0")
+		}
+	}
 
 	page := req.Page
 	if page < 1 {
@@ -197,6 +221,85 @@ func (r *TransactionRepository) FindAllWithFilter(db *gorm.DB, req *payload.Quer
 		TotalData: totalData,
 		TotalPage: totalPage,
 	}, nil
+}
+
+func (r *TransactionRepository) GetBundlingTotals(db *gorm.DB, start, end time.Time, req *payload.BundlingReportRequest, adminID *uuid.UUID) ([]RawBundlingAmountTotal, error) {
+	var rows []RawBundlingAmountTotal
+	query := bundlingReportQuery(db, start, end, req, adminID)
+	query = query.Select(`
+		UPPER(COALESCE(NULLIF(bundling_detail.item->>'type', ''), 'UNKNOWN')) AS bundling_type,
+		COALESCE(SUM(CASE
+			WHEN COALESCE(bundling_detail.item->>'amount', '') ~ '^[0-9]+$'
+			THEN (bundling_detail.item->>'amount')::BIGINT
+			ELSE 0
+		END), 0) AS amount,
+		COUNT(DISTINCT transactions.id) AS transaction_count
+	`).
+		Group("bundling_type").Order("bundling_type ASC")
+
+	if err := query.Scan(&rows).Error; err != nil {
+		r.Log.Warnf("Failed to query bundling totals: %+v", err)
+		return nil, err
+	}
+	return rows, nil
+}
+
+func (r *TransactionRepository) GetBundlingTrend(db *gorm.DB, start, end time.Time, req *payload.BundlingReportRequest, adminID *uuid.UUID) ([]RawBundlingTrendItem, error) {
+	var rows []RawBundlingTrendItem
+	dateFormat := "YYYY-MM-DD"
+	if req.GroupBy == "month" {
+		dateFormat = "YYYY-MM"
+	}
+	query := bundlingReportQuery(db, start, end, req, adminID)
+	query = query.Select(`
+		TO_CHAR(transactions.created_at AT TIME ZONE 'Asia/Jakarta', '` + dateFormat + `') AS period,
+		UPPER(COALESCE(NULLIF(bundling_detail.item->>'type', ''), 'UNKNOWN')) AS bundling_type,
+		COALESCE(SUM(CASE
+			WHEN COALESCE(bundling_detail.item->>'amount', '') ~ '^[0-9]+$'
+			THEN (bundling_detail.item->>'amount')::BIGINT
+			ELSE 0
+		END), 0) AS amount
+	`).Group("period, bundling_type").Order("period ASC, bundling_type ASC")
+
+	if err := query.Scan(&rows).Error; err != nil {
+		r.Log.Warnf("Failed to query bundling trend: %+v", err)
+		return nil, err
+	}
+	return rows, nil
+}
+
+func bundlingReportQuery(db *gorm.DB, start, end time.Time, req *payload.BundlingReportRequest, adminID *uuid.UUID) *gorm.DB {
+	details := `CASE
+		WHEN jsonb_typeof(COALESCE(transactions.bundling_details, '[]'::jsonb)) = 'array'
+		THEN COALESCE(transactions.bundling_details, '[]'::jsonb)
+		ELSE '[]'::jsonb
+	END`
+	query := db.Table("transactions CROSS JOIN LATERAL jsonb_array_elements("+details+") AS bundling_detail(item)").
+		Where("transactions.created_at >= ? AND transactions.created_at < ?", start, end)
+	query = filterTransactionsByAdmin(query, adminID)
+
+	if req.Status != "" {
+		query = query.Where("transactions.status = ?", req.Status)
+	}
+	if req.PaymentMethod != "" {
+		query = query.Where("transactions.payment_method = ?", req.PaymentMethod)
+	}
+	if req.MerchantID != nil && *req.MerchantID != "" {
+		if merchantID, err := uuid.Parse(*req.MerchantID); err == nil {
+			query = query.Where("transactions.merchant_id = ?", merchantID)
+		}
+	}
+	if search := strings.TrimSpace(req.Search); search != "" {
+		pattern := "%" + strings.ToLower(search) + "%"
+		query = query.Where(`
+			LOWER(COALESCE(transactions.customer_name, '')) LIKE ? OR
+			LOWER(COALESCE(transactions.merchant_reff, '')) LIKE ? OR
+			LOWER(COALESCE(transactions.request_id, '')) LIKE ? OR
+			LOWER(COALESCE(transactions.bill_title, '')) LIKE ? OR
+			COALESCE(transactions.customer_phone, '') LIKE ?
+		`, pattern, pattern, pattern, pattern, "%"+search+"%")
+	}
+	return query
 }
 
 func (r *TransactionRepository) GetMonthlySummary(db *gorm.DB, start time.Time, end time.Time, merchantID, adminID *uuid.UUID) (*MonthlySummaryResult, error) {

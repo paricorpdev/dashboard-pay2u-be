@@ -50,6 +50,30 @@ func (c *TransactionController) FindAll(ctx *fiber.Ctx) error {
 	return nil
 }
 
+func (c *TransactionController) GetBundlingReport(ctx *fiber.Ctx) error {
+	request := new(payload.BundlingReportRequest)
+	if err := ctx.QueryParser(request); err != nil {
+		logger.WithContext(ctx, c.Log).Warnf("Failed to parse bundling report query params: %+v", err)
+		ctx.Locals(constants.Response, payload.ResponseInterface{
+			Status:       constants.ResponseNameError,
+			ResponseData: exception.NewHandleError(ctx, constants.ErrInvalidRequest, fiber.ErrBadRequest),
+		})
+		ctx.Status(fiber.StatusBadRequest)
+		return fiber.ErrBadRequest
+	}
+
+	response, err := c.UseCase.GetBundlingReport(ctx, request, middleware.DashboardAdminScope(ctx))
+	if err != nil {
+		return err
+	}
+	ctx.Locals(constants.Response, payload.ResponseInterface{
+		Status:       constants.ResponseNameSuccess,
+		ResponseData: response,
+	})
+	ctx.Status(fiber.StatusOK)
+	return nil
+}
+
 func (c *TransactionController) FindPaymentMethods(ctx *fiber.Ctx) error {
 	methods, err := c.UseCase.FindPaymentMethods(ctx)
 	if err != nil {

@@ -150,6 +150,7 @@ func (c *RouteConfig) SetupRoute() {
 			transactions := rbac.Group("/transactions")
 			{
 				transactions.Get("/payment-methods", c.TransactionController.FindPaymentMethods)
+				transactions.Get("/bundling-report", c.TransactionController.GetBundlingReport)
 				transactions.Get("", c.TransactionController.FindAll)
 				disbursements := transactions.Group("/disbursements", middleware.RequireDashboardAdminOrSuperAdmin())
 				disbursements.Get("/methods", c.DisbursementController.FindMethods)

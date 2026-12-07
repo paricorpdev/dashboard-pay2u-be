@@ -17,8 +17,36 @@ type QueryTransactionRequest struct {
 	MerchantID    *string `query:"merchant_id"`
 	StartDate     string  `query:"start_date"`
 	EndDate       string  `query:"end_date"`
+	HasBundling   *bool   `query:"has_bundling"`
 	SortBy        string  `query:"sort_by"`
 	SortDir       string  `query:"sort_dir"`
+}
+
+type BundlingReportRequest struct {
+	StartDate     string  `query:"start_date"`
+	EndDate       string  `query:"end_date"`
+	Search        string  `query:"search"`
+	PaymentMethod string  `query:"payment_method"`
+	Status        string  `query:"status"`
+	MerchantID    *string `query:"merchant_id"`
+	GroupBy       string  `query:"group_by"`
+}
+
+type BundlingAmountTotal struct {
+	Type             string `json:"type"`
+	Amount           int64  `json:"amount"`
+	TransactionCount int64  `json:"transaction_count"`
+}
+
+type BundlingTrendItem struct {
+	Period string `json:"period"`
+	Type   string `json:"type"`
+	Amount int64  `json:"amount"`
+}
+
+type BundlingReportResponse struct {
+	Totals []BundlingAmountTotal `json:"totals"`
+	Trend  []BundlingTrendItem   `json:"trend"`
 }
 
 type TransactionResponse struct {
