@@ -2,11 +2,17 @@ package usecase
 
 import (
 	"errors"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/go-playground/validator/v10"
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 	"github.com/paricorpdev/dashboard-pay2u-be/internal/common/constants"
 	"github.com/paricorpdev/dashboard-pay2u-be/internal/entity"
 	"github.com/paricorpdev/dashboard-pay2u-be/internal/exception"
@@ -19,10 +25,16 @@ type PaymentMethodMasterUseCase struct {
 	DB         *gorm.DB
 	Validate   *validator.Validate
 	Repository *repository.PaymentMethodMasterRepository
+	ImageDir   string
 }
 
-func NewPaymentMethodMasterUseCase(db *gorm.DB, validate *validator.Validate, repo *repository.PaymentMethodMasterRepository) *PaymentMethodMasterUseCase {
-	return &PaymentMethodMasterUseCase{DB: db, Validate: validate, Repository: repo}
+const maxServiceImageBytes = 5 << 20
+
+func NewPaymentMethodMasterUseCase(db *gorm.DB, validate *validator.Validate, repo *repository.PaymentMethodMasterRepository, imageDir string) *PaymentMethodMasterUseCase {
+	if strings.TrimSpace(imageDir) == "" {
+		imageDir = filepath.Join("storage", "service-images")
+	}
+	return &PaymentMethodMasterUseCase{DB: db, Validate: validate, Repository: repo, ImageDir: imageDir}
 }
 
 func (u *PaymentMethodMasterUseCase) FindAll(ctx *fiber.Ctx) ([]entity.PaymentMethodMaster, error) {
@@ -116,7 +128,150 @@ func (u *PaymentMethodMasterUseCase) Delete(ctx *fiber.Ctx, code string) error {
 	if deleted == 0 {
 		return u.fail(ctx, fiber.StatusNotFound, "payment method not found")
 	}
+	if method.ImagePath != nil {
+		_ = os.Remove(u.imageFilePath(*method.ImagePath))
+	}
 	return nil
+}
+
+func (u *PaymentMethodMasterUseCase) UploadImage(ctx *fiber.Ctx, code string, file *multipart.FileHeader) (*entity.PaymentMethodMaster, error) {
+	if file == nil {
+		return nil, u.fail(ctx, fiber.StatusBadRequest, "image file is required")
+	}
+	if file.Size > maxServiceImageBytes {
+		return nil, u.fail(ctx, fiber.StatusRequestEntityTooLarge, "image must be 5 MB or smaller")
+	}
+
+	input, err := file.Open()
+	if err != nil {
+		return nil, u.fail(ctx, fiber.StatusBadRequest, "invalid image file")
+	}
+	defer input.Close()
+
+	data, err := io.ReadAll(io.LimitReader(input, maxServiceImageBytes+1))
+	if err != nil {
+		return nil, u.fail(ctx, fiber.StatusBadRequest, "unable to read image file")
+	}
+	if len(data) == 0 {
+		return nil, u.fail(ctx, fiber.StatusBadRequest, "image file is empty")
+	}
+	if len(data) > maxServiceImageBytes {
+		return nil, u.fail(ctx, fiber.StatusRequestEntityTooLarge, "image must be 5 MB or smaller")
+	}
+	extension := serviceImageFormat(data)
+	if extension == "" {
+		return nil, u.fail(ctx, fiber.StatusBadRequest, "image must be PNG, JPEG, or WebP")
+	}
+
+	code = strings.ToUpper(strings.TrimSpace(code))
+	db := u.DB.WithContext(ctx.UserContext())
+	var method entity.PaymentMethodMaster
+	if err := u.Repository.FindByCode(db, code, &method); errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, u.fail(ctx, fiber.StatusNotFound, "payment method not found")
+	} else if err != nil {
+		return nil, u.fail(ctx, fiber.StatusInternalServerError, constants.ErrInternalServerError)
+	}
+	previousImagePath := method.ImagePath
+
+	if err := os.MkdirAll(u.ImageDir, 0750); err != nil {
+		return nil, u.fail(ctx, fiber.StatusInternalServerError, constants.ErrInternalServerError)
+	}
+	filename := uuid.NewString() + extension
+	fullPath := u.imageFilePath(filename)
+	if err := os.WriteFile(fullPath, data, 0640); err != nil {
+		return nil, u.fail(ctx, fiber.StatusInternalServerError, constants.ErrInternalServerError)
+	}
+
+	now := time.Now().UTC()
+	updates := map[string]any{"image_path": filename, "updated_at": now}
+	if err := u.Repository.Update(db, code, updates); err != nil {
+		_ = os.Remove(fullPath)
+		return nil, u.fail(ctx, fiber.StatusInternalServerError, constants.ErrInternalServerError)
+	}
+	if err := u.Repository.FindByCode(db, code, &method); err != nil {
+		return nil, u.fail(ctx, fiber.StatusInternalServerError, constants.ErrInternalServerError)
+	}
+	if previousImagePath != nil && *previousImagePath != filename {
+		_ = os.Remove(u.imageFilePath(*previousImagePath))
+	}
+	return &method, nil
+}
+
+func (u *PaymentMethodMasterUseCase) DeleteImage(ctx *fiber.Ctx, code string) error {
+	code = strings.ToUpper(strings.TrimSpace(code))
+	db := u.DB.WithContext(ctx.UserContext())
+	var method entity.PaymentMethodMaster
+	if err := u.Repository.FindByCode(db, code, &method); errors.Is(err, gorm.ErrRecordNotFound) {
+		return u.fail(ctx, fiber.StatusNotFound, "payment method not found")
+	} else if err != nil {
+		return u.fail(ctx, fiber.StatusInternalServerError, constants.ErrInternalServerError)
+	}
+	if method.ImagePath == nil || *method.ImagePath == "" {
+		return nil
+	}
+	imagePath := *method.ImagePath
+	if err := u.Repository.Update(db, code, map[string]any{
+		"image_path": nil,
+		"updated_at": time.Now().UTC(),
+	}); err != nil {
+		return u.fail(ctx, fiber.StatusInternalServerError, constants.ErrInternalServerError)
+	}
+	_ = os.Remove(u.imageFilePath(imagePath))
+	return nil
+}
+
+func (u *PaymentMethodMasterUseCase) GetImage(ctx *fiber.Ctx, code string) (string, string, error) {
+	code = strings.ToUpper(strings.TrimSpace(code))
+	var method entity.PaymentMethodMaster
+	if err := u.Repository.FindByCode(u.DB.WithContext(ctx.UserContext()), code, &method); errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", "", u.fail(ctx, fiber.StatusNotFound, "service image not found")
+	} else if err != nil {
+		return "", "", u.fail(ctx, fiber.StatusInternalServerError, constants.ErrInternalServerError)
+	}
+	if method.ImagePath == nil || *method.ImagePath == "" {
+		return "", "", u.fail(ctx, fiber.StatusNotFound, "service image not found")
+	}
+	filename := *method.ImagePath
+	if filepath.Base(filename) != filename {
+		return "", "", u.fail(ctx, fiber.StatusNotFound, "service image not found")
+	}
+	path := u.imageFilePath(filename)
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return "", "", u.fail(ctx, fiber.StatusNotFound, "service image not found")
+	} else if err != nil {
+		return "", "", u.fail(ctx, fiber.StatusInternalServerError, constants.ErrInternalServerError)
+	}
+	contentType := "application/octet-stream"
+	switch filepath.Ext(filename) {
+	case ".png":
+		contentType = "image/png"
+	case ".jpg":
+		contentType = "image/jpeg"
+	case ".webp":
+		contentType = "image/webp"
+	}
+	return path, contentType, nil
+}
+
+func serviceImageFormat(data []byte) string {
+	contentType := http.DetectContentType(data)
+	switch contentType {
+	case "image/png":
+		return ".png"
+	case "image/jpeg":
+		return ".jpg"
+	}
+	if len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP" {
+		return ".webp"
+	}
+	return ""
+}
+
+func (u *PaymentMethodMasterUseCase) imageFilePath(filename string) string {
+	if filepath.Base(filename) != filename {
+		return filepath.Join(u.ImageDir, "invalid-image-path")
+	}
+	return filepath.Join(u.ImageDir, filename)
 }
 
 func (u *PaymentMethodMasterUseCase) validateRequest(ctx *fiber.Ctx, request *payload.PaymentMethodMasterRequest) error {

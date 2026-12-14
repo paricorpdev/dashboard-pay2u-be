@@ -44,7 +44,12 @@ func Bootstrap(config *BootstrapConfig) {
 	authUseCase := usecase.NewAuthUseCase(config.DB, config.Config, config.Log, config.Validate, jwtUseCase, userRepository, redisRepository)
 	merchantService := msgateway.NewMerchantClient(config.Config.GetString("ms_gateway.base_url"))
 	merchantUseCase := usecase.NewMerchantUseCase(config.DB, config.Log, config.Validate, merchantRepository, userRepository, merchantService)
-	paymentMethodMasterUseCase := usecase.NewPaymentMethodMasterUseCase(config.DB, config.Validate, paymentMethodMasterRepository)
+	paymentMethodMasterUseCase := usecase.NewPaymentMethodMasterUseCase(
+		config.DB,
+		config.Validate,
+		paymentMethodMasterRepository,
+		config.Config.GetString("storage.service_images_dir"),
+	)
 	disbursementUseCase := usecase.NewDisbursementUseCase(
 		config.DB,
 		config.Log,

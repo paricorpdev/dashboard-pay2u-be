@@ -37,6 +37,8 @@ go run ./cmd/migrate up
 
 Dashboard and MS must point to the same PostgreSQL database. Apply Dashboard migrations before the MS migration that adds the merchant-to-admin foreign key, then run the Dashboard seeder.
 
+Service master images are uploaded by Super Admins and stored in `storage/service-images` by default. The API returns a same-origin URL in the form `/api/v1/service-masters/{kode}/image`; the Dashboard frontend proxy serves it on the frontend domain. When deploying in a container, mount `storage/service-images` as persistent storage so uploaded files survive container replacement. The image directory can be changed with `storage.service_images_dir` in `config.yml`.
+
 To roll back only the latest migration:
 
 ```bash

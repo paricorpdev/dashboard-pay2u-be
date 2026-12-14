@@ -12,6 +12,7 @@ type PaymentMethodMaster struct {
 	FeeValue           float64   `gorm:"type:numeric(18,6);not null" json:"fee_value"`
 	MinAmount          int64     `gorm:"column:min_amount;not null;default:1" json:"min_amount"`
 	MaxAmount          *int64    `gorm:"column:max_amount" json:"max_amount"`
+	ImagePath          *string   `gorm:"column:image_path" json:"-"`
 	IsActive           bool      `gorm:"not null;default:true" json:"is_active"`
 	CreatedAt          time.Time `gorm:"not null;default:now()" json:"created_at"`
 	UpdatedAt          time.Time `gorm:"not null;default:now()" json:"updated_at"`

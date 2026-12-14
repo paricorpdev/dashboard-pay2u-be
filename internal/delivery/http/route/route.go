@@ -72,6 +72,9 @@ func (c *RouteConfig) Setup() {
 func (c *RouteConfig) SetupGuestRoute() {
 	v1 := c.App.Group("/api/v1")
 	{
+		// Images are read directly by clients from the frontend domain through its API proxy.
+		v1.Get("/service-masters/:code/image", c.PaymentMethodMasterController.GetImage)
+
 		auth := v1.Group("/auth")
 		{
 			auth.Post("/login", c.AuthController.Login)
@@ -102,6 +105,8 @@ func (c *RouteConfig) SetupRoute() {
 		serviceMasters.Get("", c.PaymentMethodMasterController.FindAll)
 		serviceMasters.Post("", c.PaymentMethodMasterController.Create)
 		serviceMasters.Put("/:code", c.PaymentMethodMasterController.Update)
+		serviceMasters.Post("/:code/image", c.PaymentMethodMasterController.UploadImage)
+		serviceMasters.Delete("/:code/image", c.PaymentMethodMasterController.DeleteImage)
 		serviceMasters.Delete("/:code", c.PaymentMethodMasterController.Delete)
 
 		// RBAC routes: require valid token and permission check (RBACMiddleware)

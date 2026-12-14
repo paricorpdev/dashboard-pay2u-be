@@ -37,7 +37,9 @@ ENV TZ=Asia/Jakarta
 # Install dependencies and create non-root user
 RUN apk add --no-cache ca-certificates tzdata && \
     addgroup -S app && \
-    adduser -S app -G app
+    adduser -S app -G app && \
+    mkdir -p /app/storage/service-images && \
+    chown -R app:app /app/storage
 
 WORKDIR /app
 

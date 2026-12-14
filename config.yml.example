@@ -6,6 +6,9 @@ web:
   prefork: false
   port: 8080
 
+storage:
+  service_images_dir: "storage/service-images"
+
 log:
   level: 6
 

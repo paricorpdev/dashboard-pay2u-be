@@ -70,5 +70,6 @@ func isFileContentType(contentType []byte) bool {
 		ct == "application/pdf" ||
 		ct == "image/png" ||
 		ct == "image/jpeg" ||
+		ct == "image/webp" ||
 		ct == "application/zip"
 }

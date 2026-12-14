@@ -4,6 +4,7 @@ config.yml
 .env.*
 !.env.example
 !config.yml.example
+/storage/service-images/
 
 # Binaries & Build Output
 bin/
