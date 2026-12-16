@@ -187,6 +187,7 @@ func (u *AnalyticUseCase) GetDisbursementSummary(ctx *fiber.Ctx, request *payloa
 		CancelledAmount:         result.CancelledAmount,
 		SuccessRate:             successRate,
 		TotalAdminFee:           result.TotalAdminFee,
+		TotalMDR:                result.TotalMDR,
 	}, nil
 }
 

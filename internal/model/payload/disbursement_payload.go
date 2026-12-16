@@ -29,6 +29,7 @@ type DisbursementResponse struct {
 	ChannelCode             string                       `json:"channel_code"`
 	Amount                  int64                        `json:"amount"`
 	AmountAdmin             int64                        `json:"amount_admin"`
+	MDR                     int64                        `json:"mdr,string"`
 	AmountDiscount          int64                        `json:"amount_discount"`
 	AmountTotal             int64                        `json:"amount_total"`
 	Currency                string                       `json:"currency"`

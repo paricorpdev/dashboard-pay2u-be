@@ -58,6 +58,7 @@ type DisbursementSummaryResponse struct {
 	CancelledAmount         int64   `json:"cancelled_amount"`
 	SuccessRate             float64 `json:"success_rate"`
 	TotalAdminFee           int64   `json:"total_admin_fee"`
+	TotalMDR                string  `json:"total_mdr"`
 }
 
 type DisbursementDailyTrendItem struct {

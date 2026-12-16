@@ -17,6 +17,7 @@ type Disbursement struct {
 	ChannelCode             string     `gorm:"column:channel_code"`
 	Amount                  int64      `gorm:"column:amount"`
 	AmountAdmin             int64      `gorm:"column:amount_admin"`
+	MDR                     int64      `gorm:"column:mdr"`
 	AmountDiscount          int64      `gorm:"column:amount_discount"`
 	AmountTotal             int64      `gorm:"column:amount_total"`
 	Currency                string     `gorm:"column:currency"`

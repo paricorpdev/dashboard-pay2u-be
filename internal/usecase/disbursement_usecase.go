@@ -181,7 +181,7 @@ func disbursementToResponse(row *entity.Disbursement) payload.DisbursementRespon
 		ID: row.ID.String(), TransactionID: row.TransactionID.String(), RequestID: row.RequestID,
 		MerchantRef: row.MerchantRef, Provider: row.Provider,
 		ProviderDisbursementRef: row.ProviderDisbursementRef, ChannelCode: row.ChannelCode,
-		Amount: row.Amount, AmountAdmin: row.AmountAdmin, AmountDiscount: row.AmountDiscount,
+		Amount: row.Amount, AmountAdmin: row.AmountAdmin, MDR: row.MDR, AmountDiscount: row.AmountDiscount,
 		AmountTotal: row.AmountTotal, Currency: row.Currency, BeneficiaryName: row.BeneficiaryName,
 		BeneficiaryBankCode: row.BeneficiaryBankCode, BeneficiaryBankName: row.BeneficiaryBankName,
 		Note: row.Note, Status: row.Status, EligibleAt: row.EligibleAt, InquiryAt: row.InquiryAt,

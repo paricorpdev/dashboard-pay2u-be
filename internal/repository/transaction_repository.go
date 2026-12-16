@@ -78,6 +78,7 @@ type DisbursementSummaryResult struct {
 	CancelledCount          int64
 	CancelledAmount         int64
 	TotalAdminFee           int64
+	TotalMDR                string `gorm:"column:total_mdr"`
 }
 
 type RawDisbursementTrend struct {
@@ -406,26 +407,39 @@ func (r *TransactionRepository) GetDisbursementSummary(db *gorm.DB, start, end t
 	var res DisbursementSummaryResult
 	query := db.Table("disbursements").Select(`
 		COUNT(*) AS total_count,
-		COALESCE(SUM(CASE WHEN status = 'SUCCESS' THEN amount ELSE 0 END), 0) AS total_volume,
-		COALESCE(SUM(CASE WHEN status = 'SUCCESS' THEN 1 ELSE 0 END), 0) AS success_count,
-		COALESCE(SUM(CASE WHEN status = 'WAITING_SETTLEMENT' THEN 1 ELSE 0 END), 0) AS waiting_settlement_count,
-		COALESCE(SUM(CASE WHEN status = 'WAITING_SETTLEMENT' THEN amount ELSE 0 END), 0) AS waiting_settlement_amount,
-		COALESCE(SUM(CASE WHEN status = 'PROCESSING' THEN 1 ELSE 0 END), 0) AS processing_count,
-		COALESCE(SUM(CASE WHEN status = 'PROCESSING' THEN amount ELSE 0 END), 0) AS processing_amount,
-		COALESCE(SUM(CASE WHEN status = 'FAILED' THEN 1 ELSE 0 END), 0) AS failed_count,
-		COALESCE(SUM(CASE WHEN status = 'FAILED' THEN amount ELSE 0 END), 0) AS failed_amount,
-		COALESCE(SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END), 0) AS cancelled_count,
-		COALESCE(SUM(CASE WHEN status = 'CANCELLED' THEN amount ELSE 0 END), 0) AS cancelled_amount,
-		COALESCE(SUM(CASE WHEN status = 'SUCCESS' THEN amount_admin ELSE 0 END), 0) AS total_admin_fee
-	`).Where("created_at >= ? AND created_at <= ?", start, end)
+		COALESCE(SUM(disbursements.amount) FILTER (WHERE disbursements.status = 'SUCCESS'), 0) AS total_volume,
+		COUNT(*) FILTER (WHERE disbursements.status = 'SUCCESS') AS success_count,
+		COUNT(*) FILTER (WHERE disbursements.status = 'WAITING_SETTLEMENT') AS waiting_settlement_count,
+		COALESCE(SUM(disbursements.amount) FILTER (WHERE disbursements.status = 'WAITING_SETTLEMENT'), 0) AS waiting_settlement_amount,
+		COUNT(*) FILTER (WHERE disbursements.status = 'PROCESSING') AS processing_count,
+		COALESCE(SUM(disbursements.amount) FILTER (WHERE disbursements.status = 'PROCESSING'), 0) AS processing_amount,
+		COUNT(*) FILTER (WHERE disbursements.status = 'FAILED') AS failed_count,
+		COALESCE(SUM(disbursements.amount) FILTER (WHERE disbursements.status = 'FAILED'), 0) AS failed_amount,
+		COUNT(*) FILTER (WHERE disbursements.status = 'CANCELLED') AS cancelled_count,
+		COALESCE(SUM(disbursements.amount) FILTER (WHERE disbursements.status = 'CANCELLED'), 0) AS cancelled_amount,
+		COALESCE(SUM(disbursements.mdr) FILTER (WHERE disbursements.status = 'SUCCESS'), 0)::text AS total_mdr
+	`).Where("disbursements.created_at >= ? AND disbursements.created_at <= ?", start, end)
 	query = filterDisbursementsByAdmin(query, adminID)
 	if merchantID != nil {
-		query = query.Where("merchant_id = ?", *merchantID)
+		query = query.Where("disbursements.merchant_id = ?", *merchantID)
 	}
 	if err := query.Scan(&res).Error; err != nil {
 		r.Log.Warnf("Failed to query disbursement summary: %+v", err)
 		return nil, err
 	}
+
+	feeQuery := db.Table("transactions").
+		Select("COALESCE(SUM(amount_platform_fee), 0)").
+		Where("created_at >= ? AND created_at <= ? AND status = ?", start, end, "SUCCESS")
+	feeQuery = filterTransactionsByAdmin(feeQuery, adminID)
+	if merchantID != nil {
+		feeQuery = feeQuery.Where("merchant_id = ?", *merchantID)
+	}
+	if err := feeQuery.Scan(&res.TotalAdminFee).Error; err != nil {
+		r.Log.Warnf("Failed to query transaction platform fee for disbursement summary: %+v", err)
+		return nil, err
+	}
+
 	return &res, nil
 }
 
